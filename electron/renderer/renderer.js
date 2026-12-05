@@ -3,6 +3,7 @@ const state = {
   user: { name: 'Player', iconPath: null },
   fontPath: null, fontFamily: null, fontSize: 'medium', customFonts: [],
   timezone: null, timeFormat: '24h', timezones: [], showSeconds: false,
+  layout: 'handheld',
   musicPath: null, musicVolume: 0.5, musicMuted: false, customMusic: [],
   uiSounds: { move: null, confirm: null, back: null },
   customUiSounds: { move: [], confirm: [], back: [] },
@@ -57,6 +58,10 @@ function goTo(screen) {
   render();
 }
 
+// A small game controller in the lower part of the 24x24 box, leaving room
+// for a badge above it.
+const PAD = '<path d="M7 10h10a4.5 4.5 0 0 1 4.5 4.5v1.2a3.3 3.3 0 0 1-6 1.9L14.4 16H9.6l-1.1 1.6a3.3 3.3 0 0 1-6-1.9v-1.2A4.5 4.5 0 0 1 7 10z"/><path d="M7 12.4v3.2M5.4 14h3.2"/><circle cx="16" cy="13.3" r=".9" fill="currentColor" stroke="none"/><circle cx="18" cy="15.2" r=".9" fill="currentColor" stroke="none"/>';
+
 // Line icons (24x24, stroke = currentColor) instead of emoji — emoji render
 // differently on every OS and can't pick up the theme's foreground color.
 const ICON_PATHS = {
@@ -78,6 +83,23 @@ const ICON_PATHS = {
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+
+  // Settings app icons: a controller with a badge for the game actions, and
+  // a specific symbol for each of the rest.
+  gameAdd: `${PAD}<path d="M12 1.5v6M9 4.5h6"/>`,
+  gameRemove: `${PAD}<path d="M9 4.5h6"/>`,
+  gameEdit: `${PAD}<path d="M13.6 2.2l2.2 2.2-4.6 4.6H9V6.8z"/>`,
+  palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.6-2 3.6-4 3.6h-2.2a2 2 0 0 0-1.5 3.3A1.9 1.9 0 0 1 12 22z"/><circle cx="7.5" cy="11" r="1.4" fill="currentColor" stroke="none"/><circle cx="10.5" cy="6.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.6" cy="7.6" r="1.4" fill="currentColor" stroke="none"/>',
+  userCircle: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3.4"/><path d="M5.9 18.8a7 7 0 0 1 12.2 0"/>',
+  letters: '<path d="M2.5 19L8 5h1.2l5.5 14M4.6 14h7.8"/><path d="M21.5 19v-5.6a2.7 2.7 0 0 0-5-1.4"/><path d="M21.5 15.4c-.8-.5-1.8-.8-2.7-.8-1.6 0-2.8.9-2.8 2.2s1.1 2.2 2.5 2.2c1.3 0 2.4-.7 3-1.7"/>',
+  alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M4 4.5L6.5 2.5M20 4.5l-2.5-2"/>',
+  note: '<path d="M9 18V5l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="15" r="3"/>',
+  speaker: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L20.5 2.5M16.5 6.5l2.5 2.5M13.8 9.2l2 2"/>',
+  arrowBack: '<path d="M20 12H5M11 18l-6-6 6-6"/>',
+  layout: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9h18M9 9v12"/>',
+  handheld: '<rect x="5" y="2" width="14" height="20" rx="2.5"/><rect x="7.5" y="4.5" width="9" height="6" rx="1"/><path d="M5 12h14"/><rect x="7.5" y="13.5" width="9" height="6" rx="1"/>',
+  cubes: '<path d="M12 2l5 2.8v5.6L12 13l-5-2.6V4.8z"/><path d="M7 4.8l5 2.7 5-2.7M12 7.5V13"/><path d="M6.5 13.5l4.5 2.5v5L6.5 23.5 2 21v-5z" transform="translate(0 -2)"/><path d="M17.5 13.5l4.5 2.5v5l-4.5 2.5-4.5-2.5v-5z" transform="translate(0 -2)"/>',
 };
 
 function iconNode(name, className = 'icon') {
@@ -166,11 +188,11 @@ function pauseBackgroundMusic() {
 // modal in the app in one place, for both input methods.
 let uiAudioCtx = null;
 const uiSoundLastPlayed = { move: 0, confirm: 0, back: 0 };
-// A physical key held down auto-repeats far faster than these blips are
-// meant to be heard (and gamepad repeat is a steady 130ms — see
-// GAMEPAD_REPEAT_RATE_MS) — without a floor, holding a direction spams
-// overlapping copies of the same tone into a buzz instead of distinct taps.
-const UI_SOUND_MIN_GAP_MS = { move: 70, confirm: 150, back: 150 };
+// Only a near-duplicate (two triggers in the same instant) is dropped now —
+// every real press, however fast, gets its tick. Rapid moves are kept
+// from turning into a loud buzz by the limiter and per-tick softening
+// below instead of being silently skipped.
+const UI_SOUND_MIN_GAP_MS = { move: 22, confirm: 60, back: 60 };
 
 // Repeated "move" plays close together (holding a direction, flicking a
 // stick) climb in pitch each step — like a scroll wheel or rolodex
@@ -182,18 +204,47 @@ let moveStreakLastPlayed = 0;
 const MOVE_STREAK_RESET_MS = 400;
 const MOVE_STREAK_MAX = 8;
 
-function playUiTone(steps) {
+// Every UI tone goes through one master gain + limiter, so however many
+// ticks overlap during fast scrolling, the sum can't clip or crackle.
+let uiMasterIn = null;
+// The previous move tick's gain node, faded out when the next one starts
+// so fast moves read as crisp separate taps instead of a smear.
+let lastMoveVoice = null;
+
+function getUiAudio() {
   if (!uiAudioCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (!Ctx) return null;
     uiAudioCtx = new Ctx();
+    const limiter = uiAudioCtx.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.08;
+    uiMasterIn = uiAudioCtx.createGain();
+    uiMasterIn.gain.value = 0.9;
+    uiMasterIn.connect(limiter);
+    limiter.connect(uiAudioCtx.destination);
   }
   if (uiAudioCtx.state === 'suspended') uiAudioCtx.resume().catch(() => {});
-  const ctx = uiAudioCtx;
+  return uiAudioCtx;
+}
+
+function playUiTone(steps, { isMove = false } = {}) {
+  const ctx = getUiAudio();
+  if (!ctx) return;
   const now = ctx.currentTime;
+  if (isMove && lastMoveVoice) {
+    const g = lastMoveVoice.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(0, now + 0.012);
+  }
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, now);
-  gain.connect(ctx.destination);
+  gain.connect(uiMasterIn);
+  if (isMove) lastMoveVoice = gain;
   let t = now;
   for (const { freq, duration, peak } of steps) {
     const osc = ctx.createOscillator();
@@ -218,9 +269,16 @@ function playUiTone(steps) {
 // ran into (see applyMusicSource). The element itself is thrown away (not
 // just its src updated) whenever the active file for that kind changes, so
 // there's nothing stale left playing from the previous import.
+// A small pool per kind (round-robin) rather than one rewound element:
+// rewinding a single element that's still playing stutters or drops the
+// next play when presses come fast, while a pool lets each press start
+// cleanly on a free element.
+const CUSTOM_UI_POOL_SIZE = 4;
 const customUiAudioEls = { move: null, confirm: null, back: null };
+const customUiPoolNext = { move: 0, confirm: 0, back: 0 };
 
 function resetCustomUiSound(kind) {
+  if (customUiAudioEls[kind]) customUiAudioEls[kind].forEach((a) => a.pause());
   customUiAudioEls[kind] = null;
 }
 
@@ -230,13 +288,25 @@ function resetCustomUiSound(kind) {
 // the only lever a plain <audio> element has, and at these small steps it
 // reads the same way: each tick in a held scroll sits a bit higher than
 // the last.
-function playCustomUiSound(kind, streak) {
-  let audio = customUiAudioEls[kind];
-  if (!audio) {
-    audio = new Audio(fileUrl(state.uiSounds[kind]));
-    customUiAudioEls[kind] = audio;
+function playCustomUiSound(kind, streak, level = 1) {
+  let pool = customUiAudioEls[kind];
+  if (!pool) {
+    const url = fileUrl(state.uiSounds[kind]);
+    pool = Array.from({ length: CUSTOM_UI_POOL_SIZE }, () => {
+      const a = new Audio(url);
+      a.preload = 'auto';
+      return a;
+    });
+    customUiAudioEls[kind] = pool;
   }
+  // Cut the previous move tick short (like the synth voice) so overlapping
+  // copies of a long custom file don't stack up into a roar.
+  if (kind === 'move') pool.forEach((a) => { if (!a.paused) a.volume = Math.min(a.volume, 0.25 * level); });
+  const audio = pool[customUiPoolNext[kind]];
+  customUiPoolNext[kind] = (customUiPoolNext[kind] + 1) % pool.length;
+  audio.pause();
   audio.currentTime = 0;
+  audio.volume = Math.max(0, Math.min(1, 0.8 * level));
   audio.playbackRate = kind === 'move' ? 1 + streak * 0.06 : 1;
   audio.play().catch(() => {});
 }
@@ -247,14 +317,24 @@ function playUiSound(kind) {
   uiSoundLastPlayed[kind] = now;
 
   let streak = 0;
+  // How fast moves are coming in: 1 at normal speed, easing down toward
+  // ~0.55 for very rapid ticks, so fast scrolling stays a soft patter
+  // rather than getting louder and harsher as it speeds up.
+  let level = 1;
   if (kind === 'move') {
-    streak = now - moveStreakLastPlayed < MOVE_STREAK_RESET_MS ? Math.min(MOVE_STREAK_MAX, moveStreak + 1) : 0;
+    const gap = now - moveStreakLastPlayed;
+    streak = gap < MOVE_STREAK_RESET_MS ? Math.min(MOVE_STREAK_MAX, moveStreak + 1) : 0;
     moveStreak = streak;
     moveStreakLastPlayed = now;
+    level = gap >= 160 ? 1 : 0.55 + 0.45 * (gap / 160);
   }
 
-  if (state.uiSounds[kind]) { playCustomUiSound(kind, streak); return; }
-  if (kind === 'move') playUiTone([{ freq: 620 + streak * 26, duration: 0.045, peak: 0.16 }]);
+  if (state.uiSounds[kind]) { playCustomUiSound(kind, streak, level); return; }
+  if (kind === 'move') {
+    // Faster ticks are also a touch shorter, so they don't overlap.
+    const duration = 0.03 + 0.015 * level;
+    playUiTone([{ freq: 620 + streak * 26, duration, peak: 0.16 * level }], { isMove: true });
+  }
   else if (kind === 'confirm') playUiTone([{ freq: 520, duration: 0.055, peak: 0.2 }, { freq: 880, duration: 0.08, peak: 0.2 }]);
   else if (kind === 'back') playUiTone([{ freq: 440, duration: 0.06, peak: 0.18 }, { freq: 300, duration: 0.09, peak: 0.18 }]);
 }
@@ -365,6 +445,126 @@ function applyCustomFontScale(scale) {
   document.documentElement.style.setProperty('--font-scale', String(scale || 1));
 }
 
+// Which home-screen style is active ('handheld' dual screens, or 'retro'
+// floating-cubes menu). The stylesheet keys off html[data-layout]; the
+// retro background's cubes are real elements, built once on first use.
+const MENU_LAYOUTS = [
+  { id: 'handheld', name: 'Handheld', icon: 'handheld', desc: 'Two stacked screens: game info on top, your games below.' },
+  { id: 'retro', name: 'Retro 3D', icon: 'cubes', desc: 'A foggy space with floating cubes and a glowing game list (follows Light/Dark mode).' },
+];
+
+function applyLayout() {
+  document.documentElement.dataset.layout = state.layout;
+  if (state.layout === 'retro') buildRetroField();
+}
+
+// The Retro background (fog floor + floating wireframe cubes) is drawn on
+// a <canvas> rather than built from CSS 3D-transformed elements: Chromium
+// composited those 3D layers above the menu on this zoomed page no matter
+// the z-index, so cubes drifted over the text. A canvas is one flat layer.
+let retroFieldBuilt = false;
+function buildRetroField() {
+  if (retroFieldBuilt) return;
+  retroFieldBuilt = true;
+  const canvas = el('canvas', 'retro-field');
+  document.querySelector('.bg').appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // [x%, y%, size px, spin speed, phase] — fixed, so the scene is the same
+  // every launch.
+  const CUBES = [
+    [0.08, 0.22, 46, 0.26, 0], [0.80, 0.16, 64, 0.18, 1.3], [0.62, 0.60, 30, 0.34, 2.1],
+    [0.20, 0.70, 38, 0.22, 3.4], [0.92, 0.52, 26, 0.40, 0.7], [0.44, 0.12, 22, 0.30, 4.2],
+    [0.34, 0.42, 18, 0.38, 5.0], [0.72, 0.84, 40, 0.20, 2.8],
+  ];
+  const VERTS = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+  const EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+  const FACES = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]];
+
+  let w = 0, h = 0, dpr = 1;
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    w = canvas.clientWidth; h = canvas.clientHeight;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Pale glow lines on the dark scene; deeper accent lines on the light one.
+  function glowColor() {
+    if (state.themeMode === 'light') return Theme.mix(state.themeColor, '#000000', 0.12);
+    return state.theme?.glow || '#4a9be0';
+  }
+
+  function drawFloor(t, color) {
+    const horizon = h * 0.58;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    // Receding horizontal lines, scrolling toward the viewer.
+    const rows = 14, scroll = (t * 0.15) % 1;
+    for (let i = 0; i < rows; i++) {
+      const p = (i + scroll) / rows;            // 0 at horizon, 1 at bottom
+      const y = horizon + (h - horizon) * p * p;
+      ctx.globalAlpha = 0.22 * p;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    // Lines converging on a vanishing point.
+    for (let i = -12; i <= 12; i++) {
+      ctx.globalAlpha = 0.12;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + i * w * 0.02, horizon);
+      ctx.lineTo(w / 2 + i * w * 0.16, h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCube([cx, cy, size, speed, phase], t, color) {
+    const ax = t * speed + phase, ay = t * speed * 1.6 + phase * 0.7;
+    const bob = Math.sin(t * speed * 2 + phase) * 12;
+    const sx = Math.sin(ax), cxr = Math.cos(ax), sy = Math.sin(ay), cyr = Math.cos(ay);
+    const pts = VERTS.map(([x, y, z]) => {
+      // rotate X then Y, then a mild perspective
+      const y1 = y * cxr - z * sx, z1 = y * sx + z * cxr;
+      const x2 = x * cyr + z1 * sy, z2 = -x * sy + z1 * cyr;
+      const k = 3.2 / (3.2 + z2 * 0.5);
+      return [cx * w + x2 * size * 0.5 * k, cy * h + bob + y1 * size * 0.5 * k];
+    });
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.05;
+    for (const f of FACES) {
+      ctx.beginPath();
+      f.forEach((vi, j) => (j ? ctx.lineTo : ctx.moveTo).call(ctx, pts[vi][0], pts[vi][1]));
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    for (const [a, b] of EDGES) { ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function frame(ms) {
+    if (state.layout === 'retro' && !document.hidden) {
+      const t = reduceMotion ? 0 : ms / 1000;
+      const color = glowColor();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      drawFloor(t, color);
+      for (const c of CUBES) drawCube(c, t, color);
+    }
+    if (!reduceMotion) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
 async function persistDisplaySettings() {
   await window.api.saveDisplaySettings({
     fontPath: state.fontPath,
@@ -373,6 +573,7 @@ async function persistDisplaySettings() {
     timezone: state.timezone,
     timeFormat: state.timeFormat,
     showSeconds: state.showSeconds,
+    layout: state.layout,
   });
 }
 
@@ -391,10 +592,14 @@ function showBackdrop(imagePath) {
   applyBackdrop();
 }
 
+// Cached rather than looked up by id: render() moves this node inside the
+// top screen, and it's briefly detached while #app is being rebuilt.
+const backdropRoot = document.getElementById('backdrop');
+
 function applyBackdrop() {
   if (backdropWanted === backdropShown) return;
   backdropShown = backdropWanted;
-  const root = document.getElementById('backdrop');
+  const root = backdropRoot;
   for (const old of root.children) {
     old.classList.remove('shown');
     setTimeout(() => old.remove(), 700);
@@ -442,7 +647,7 @@ window.addEventListener('resize', () => {
 const GAMEPAD_DEADZONE = 0.5;
 const GAMEPAD_REPEAT_DELAY_MS = 420;
 const GAMEPAD_REPEAT_RATE_MS = 130;
-const GAMEPAD_ACTIONS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'];
+const GAMEPAD_ACTIONS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'm'];
 const gamepadHeld = {};
 const gamepadHeldSince = {};
 const gamepadLastRepeat = {};
@@ -469,6 +674,8 @@ function pollGamepads() {
     if ((b[15] && b[15].pressed) || a[0] > GAMEPAD_DEADZONE) pressed.add('ArrowRight');
     if (b[0] && b[0].pressed) pressed.add('Enter');
     if (b[1] && b[1].pressed) pressed.add('Escape');
+    // Y / Triangle: Move a game on the home screen.
+    if (b[3] && b[3].pressed) pressed.add('m');
   }
 
   const now = performance.now();
@@ -531,10 +738,36 @@ window.addEventListener('mousemove', (e) => {
 
 // Rebinding an element (e.g. the art picker rebuilding its nav after "Load
 // more") replaces its handler rather than stacking a second, stale one.
+// Hovering onto a new item ticks like a keyboard/gamepad move: the sound
+// plays only when the hover actually moved the highlight onto this node.
 function bindPointerFocus(node, onPoint) {
-  if (!node._onPointerFocus) node.addEventListener('mousemove', () => { if (pointerReallyMoved) node._onPointerFocus(); });
+  if (!node._onPointerFocus) {
+    node.addEventListener('mousemove', () => {
+      if (!pointerReallyMoved) return;
+      const wasFocused = node.classList.contains('kbd-focus');
+      node._onPointerFocus();
+      if (!wasFocused && node.classList.contains('kbd-focus')) playUiSound('move');
+    });
+  }
   node._onPointerFocus = onPoint;
 }
+
+// Mouse clicks get the same sounds the keyboard's Enter/Escape do. Capture
+// phase, so it hears the click before a handler swaps the screen out.
+// Game tiles only select on a single click (the hover already ticked);
+// double-click launches, so that's their confirm.
+const CLICKABLE = '.btn, button, .row, .option-btn, .tile, .art-option, .header-player, .header-icon-btn, .slider-step, .game-card';
+document.addEventListener('click', (e) => {
+  if (!(e.target instanceof Element)) return;
+  const node = e.target.closest(CLICKABLE);
+  if (!node || node.classList.contains('game-card')) return;
+  if (node.classList.contains('slider-step')) playUiSound('move');
+  else if (node.classList.contains('back-btn') || /^(cancel|back|no)$/i.test(node.textContent.trim())) playUiSound('back');
+  else playUiSound('confirm');
+}, true);
+document.addEventListener('dblclick', (e) => {
+  if (e.target instanceof Element && e.target.closest('.game-card')) playUiSound('confirm');
+}, true);
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -717,7 +950,16 @@ function countGridColumns(items) {
 // With a controller plugged in, Enter/Esc hints show as the pad's own A/B
 // face buttons instead of keyboard key names — the same action, labelled
 // in terms of whatever is actually in the player's hands.
-const PAD_GLYPHS = { Enter: 'A', Esc: 'B' };
+// With a controller connected, the footer shows its buttons instead of
+// keys: colored face buttons (Xbox letters, or PlayStation symbols when the
+// pad looks like a PlayStation one) and a little D-pad with the usable
+// directions lit.
+const PAD_FACES = {
+  xbox: { Enter: ['A', 'a'], Esc: ['B', 'b'], M: ['Y', 'y'] },
+  ps: { Enter: ['✕', 'cross'], Esc: ['○', 'circle'], M: ['△', 'triangle'] },
+};
+const DPAD_ARMS = { '↑↓': ['up', 'down'], '←→': ['left', 'right'], '↑↓←→': ['up', 'down', 'left', 'right'] };
+const DPAD_RECTS = { up: [8.5, 1.5, 7, 8], down: [8.5, 14.5, 7, 8], left: [1.5, 8.5, 8, 7], right: [14.5, 8.5, 8, 7] };
 let currentHints = [];
 
 function setHints(items) {
@@ -725,14 +967,31 @@ function setHints(items) {
   drawHints();
 }
 
+function padStyle() {
+  const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
+  const pad = pads.find((p) => p && p.connected);
+  // 054c is Sony's USB vendor id.
+  return pad && /054c|playstation|dualsense|dualshock|wireless controller/i.test(pad.id) ? 'ps' : 'xbox';
+}
+
+function dpadGlyph(arms) {
+  const span = el('span', 'hint-key dpad');
+  const rect = (name, [x, y, w, h]) => `<rect class="${arms.includes(name) ? 'on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5"/>`;
+  span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="7" height="7"/>${Object.entries(DPAD_RECTS).map(([n, r]) => rect(n, r)).join('')}</svg>`;
+  return span;
+}
+
 function drawHints() {
   const footer = document.getElementById('footer-hints');
   const usePad = gamepadConnected();
+  const faces = usePad && PAD_FACES[padStyle()];
   footer.innerHTML = '';
   currentHints.forEach(({ key, label }) => {
     const hint = el('span', 'hint');
-    const glyph = usePad && PAD_GLYPHS[key];
-    const k = el('span', glyph ? `hint-key pad pad-${glyph.toLowerCase()}` : 'hint-key', glyph || key);
+    let k;
+    if (usePad && DPAD_ARMS[key]) k = dpadGlyph(DPAD_ARMS[key]);
+    else if (faces && faces[key]) k = el('span', `hint-key pad pad-${faces[key][1]}`, faces[key][0]);
+    else k = el('span', 'hint-key', key);
     hint.append(k, el('span', null, label));
     footer.appendChild(hint);
   });
@@ -1080,9 +1339,17 @@ async function pickImageFor(kind, gameName, appPath) {
 /* ---------- tiles (home row, Settings grid, Remove/Update pickers, Menu Color) ---------- */
 
 const KIND_ICONS = {
-  add: 'plus', remove: 'trash', updateGame: 'edit', color: 'droplet', updateUser: 'user',
-  font: 'type', time: 'clock', music: 'music', uiSounds: 'volume', steamgriddb: 'image',
-  back: 'back', settings: 'gear', quit: 'power', custom: 'sliders',
+  add: 'gameAdd', remove: 'gameRemove', updateGame: 'gameEdit', color: 'palette', updateUser: 'userCircle',
+  font: 'letters', time: 'alarm', music: 'note', uiSounds: 'speaker', steamgriddb: 'key',
+  layout: 'layout', back: 'arrowBack', settings: 'gear', quit: 'power', custom: 'sliders',
+};
+
+// Each Settings entry gets its own colour, like a row of app icons, so
+// they can be told apart at a glance instead of all being the same grey.
+const KIND_COLORS = {
+  add: '#2ecc71', remove: '#e0473f', updateGame: '#ff8a3d', color: '#d14bff',
+  updateUser: '#2f8fe0', font: '#17c3b2', time: '#f2b705', music: '#7c5cff',
+  uiSounds: '#29c5f6', steamgriddb: '#4c5bd4', layout: '#e05a8a', back: '#6b7686',
 };
 
 function letterNode(name) {
@@ -1107,6 +1374,10 @@ function buildTile(entry, { action, art = tileArt(entry), caption = true, active
   const tile = el('div', `tile ${extraClass}`.trim());
   tile.title = entry.name;
   const artBox = el('div', 'tile-art');
+  if (KIND_COLORS[entry.kind]) {
+    artBox.classList.add('app-icon');
+    artBox.style.setProperty('--app-c', KIND_COLORS[entry.kind]);
+  }
   artBox.appendChild(art);
   if (active) artBox.appendChild(iconNode('check', 'tile-badge'));
   tile.appendChild(artBox);
@@ -1133,17 +1404,33 @@ function buildTileCollection(entries, onActivate, { layout = 'grid', tileOptions
 
 /* ---------- shared screen building blocks ---------- */
 
-// Every sub-screen is the same frame: the persistent header, then a title
-// (+ optional subtitle), then a scrolling content column. Returns the
-// content column for the caller to fill.
+// The whole UI is laid out as a dual-screen handheld: a top screen for
+// information (status bar, titles, art) and a bottom screen for the things
+// you actually move between, joined by a hinge.
+function buildHinge() {
+  const hinge = el('div', 'ds-hinge');
+  hinge.append(el('span', 'ds-knuckle'), el('span', 'ds-led'), el('span', 'ds-knuckle'));
+  return hinge;
+}
+
+function buildDualScreen(appEl, topClass = '', bottomClass = '') {
+  const top = el('div', `ds-screen ds-top ${topClass}`.trim());
+  const bottom = el('div', `ds-screen ds-bottom ${bottomClass}`.trim());
+  appEl.append(top, buildHinge(), bottom);
+  return { top, bottom };
+}
+
+// Every sub-screen is the same frame: the status bar and title (+ optional
+// subtitle) on the top screen, a scrolling content column on the bottom
+// one. Returns the content column for the caller to fill.
 function buildScreen(appEl, title, subtitle) {
-  const screen = el('div', 'screen');
+  const { top, bottom } = buildDualScreen(appEl, '', 'screen');
   const head = el('div', 'screen-head');
   head.appendChild(el('div', 'screen-title', title));
   if (subtitle) head.appendChild(el('div', 'screen-subtitle', subtitle));
+  top.append(buildHeader(), head);
   const content = el('div', 'screen-content');
-  screen.append(head, content);
-  appEl.append(buildHeader(), screen);
+  bottom.appendChild(content);
   return content;
 }
 
@@ -1271,6 +1558,13 @@ function buildHeader() {
 
   right.append(clock, settingsBtn, powerBtn);
   header.append(player, right);
+  // The home screen reaches these with the arrows / controller too (Up
+  // from the top row of games), not just the mouse.
+  header.navItems = [
+    { el: player, activate: () => goTo('updateUser') },
+    { el: settingsBtn, activate: () => goTo('settings') },
+    { el: powerBtn, activate: confirmQuit },
+  ];
   return header;
 }
 
@@ -1288,6 +1582,7 @@ const SCREENS = {
   time: renderTime,
   music: renderMusic,
   uiSounds: renderUiSounds,
+  layout: renderLayout,
 };
 
 let lastRenderedScreen = null;
@@ -1306,6 +1601,9 @@ function render() {
   lastRenderedScreen = ui.screen;
   appEl.innerHTML = '';
   (SCREENS[ui.screen] || renderMenu)(appEl);
+  // The focused game's art only ever fills the top screen.
+  const top = appEl.querySelector('.ds-top');
+  if (top) top.prepend(backdropRoot);
   applyBackdrop();
 }
 
@@ -1317,6 +1615,7 @@ function settingsEntries() {
     { kind: 'remove', name: 'Remove Game' },
     { kind: 'updateGame', name: 'Update Game' },
     { kind: 'color', name: 'Menu Color' },
+    { kind: 'layout', name: 'Menu Layout' },
     { kind: 'updateUser', name: 'Update User' },
     { kind: 'font', name: 'Change Font' },
     { kind: 'time', name: 'Time Setting' },
@@ -1329,7 +1628,7 @@ function settingsEntries() {
 
 const SETTINGS_SCREEN_FOR = {
   remove: 'remove', updateGame: 'updateGamePick', color: 'color', updateUser: 'updateUser',
-  font: 'font', time: 'time', music: 'music', uiSounds: 'uiSounds', back: 'menu',
+  font: 'font', time: 'time', music: 'music', uiSounds: 'uiSounds', layout: 'layout', back: 'menu',
 };
 
 async function activateSettingsEntry(entry) {
@@ -1372,66 +1671,155 @@ async function addGameFlow() {
   render();
 }
 
-// Home screen, laid out like a console dashboard: a horizontal row of game
-// tiles along the top (Settings and Quit at its end, so they're reachable
-// with the same Left/Right as everything else), and underneath, a hero for
-// whichever tile is focused — title, playtime, a Play button, its cover
-// art — over that game's banner filling the screen as a backdrop.
+// Home screen, laid out across the two screens: the top screen shows the
+// focused game (title, playtime, a Play button, its cover) over its banner
+// art; the bottom screen holds every game as a grid of cover tiles.
 //
-// Two nav zones: the row, and the hero's Play button. Down/Enter on a game
-// moves focus onto Play; Up/Escape returns to the row. Focusing a game only
-// previews it — launching always goes through Play, so the tile itself is
-// never a launch shortcut. Enter on Settings/Quit acts immediately.
+// Three nav zones:
+//   grid   — arrows move around the games; Enter moves onto Play. Up from
+//            the top row goes to the header.
+//   play   — Enter launches; Escape/Down goes back to the grid.
+//   header — the status bar's player / Settings / Quit buttons; Left/Right
+//            between them, Enter opens, Down/Escape back to the grid.
+// Focusing a game only previews it — launching always goes through Play,
+// so a tile is never a launch shortcut.
+function gameTileArt(entry) {
+  const art = el('div', 'game-art');
+  if (entry.iconPath) {
+    const img = el('img', 'game-art-img');
+    img.src = fileUrl(entry.iconPath);
+    img.alt = '';
+    art.appendChild(img);
+  } else {
+    art.appendChild(letterNode(entry.name));
+  }
+  return art;
+}
+
+// The selected game's icon on every face of a slowly turning cube — the
+// Retro layout's stand-in for the cover art.
+function buildShowcaseCube(entry) {
+  const stage = el('div', 'showcase-cube-stage');
+  const cube = el('div', 'showcase-cube');
+  for (const f of ['f', 'b', 'l', 'r', 't', 'd']) {
+    const face = el('div', `face ${f}`);
+    face.appendChild(gameTileArt(entry));
+    cube.appendChild(face);
+  }
+  stage.appendChild(cube);
+  return stage;
+}
+
+// Both layouts share this screen and its nav zones; Retro just arranges
+// it differently — a vertical glowing list (Up/Down, Right to Play) with
+// the selected game shown on a spinning cube, instead of the handheld's
+// grid under a top-screen hero.
 function renderMenu(appEl) {
-  const entries = state.apps.map((a) => ({ kind: 'game', ...a }))
-    .concat([{ kind: 'settings', name: 'Settings' }, { kind: 'quit', name: 'Quit' }]);
+  const games = state.apps.map((a) => ({ kind: 'game', ...a }));
+  const retro = state.layout === 'retro';
 
-  const home = el('div', 'home');
-  const rowOuter = el('div', 'game-row-outer');
-  const row = el('div', 'game-row');
-  rowOuter.appendChild(row);
-  const hero = el('div', 'hero');
-  home.append(rowOuter, hero);
-  appEl.append(buildHeader(), home);
+  const { top, bottom: home } = buildDualScreen(appEl, 'home-top', retro ? 'home retro-home' : 'home');
+  const header = buildHeader();
+  const hero = el('div', retro ? 'hero retro-showcase' : 'hero');
+  top.appendChild(header);
+  if (!retro) top.appendChild(hero);
 
-  let zone = 'row';
-  let playBtn = null;
-
-  const items = entries.map((entry, i) => {
-    const tile = buildTile(entry, { caption: false, extraClass: entry.kind === 'game' ? 'game-tile' : 'game-tile system' });
-    // Mouse: clicking a game just focuses it (pointer-over already does);
-    // Settings/Quit act straight away.
-    tile.addEventListener('click', () => { if (entry.kind !== 'game') activateEntry(entry); });
-    // createNav ignores pointing at the tile it already has focused, so
-    // coming back from Play onto that same tile needs its own zone reset.
-    tile.addEventListener('mousemove', () => { if (pointerReallyMoved && zone === 'play') focusRow(i); });
-    row.appendChild(tile);
-    return { el: tile, activate: () => activateEntry(entries[i]) };
-  });
-
-  function activateEntry(entry) {
-    if (entry.kind === 'settings') goTo('settings');
-    else if (entry.kind === 'quit') confirmQuit();
+  const gridOuter = el('div', retro ? 'game-grid-outer retro-list-outer' : 'game-grid-outer');
+  const grid = el('div', retro ? 'retro-list' : 'game-grid');
+  gridOuter.appendChild(grid);
+  home.appendChild(gridOuter);
+  if (retro) home.appendChild(hero);
+  if (!games.length) {
+    grid.appendChild(buildEmptyNote('No games yet. Press ↑ for Settings → Add Game.'));
   }
 
-  function fillHero(entry) {
+  // Handlers look up the tile's *current* position (tiles.indexOf) rather
+  // than capturing it, since Move mode / drag and drop reorder the list.
+  const tiles = games.map((entry) => {
+    const tile = el('div', retro ? 'game-card retro-item' : 'game-card');
+    tile.title = entry.name;
+    tile.append(gameTileArt(entry), el('div', 'game-card-label', entry.name));
+    bindPointerFocus(tile, () => { if (zone !== 'move') focusGame(tiles.indexOf(tile), { silent: true }); });
+    tile.addEventListener('click', () => { if (zone !== 'move') focusGame(tiles.indexOf(tile), { silent: true }); });
+    tile.addEventListener('dblclick', () => { if (zone !== 'move') launchGame(entry); });
+
+    // Mouse: drag a game onto another to move it there.
+    tile.draggable = true;
+    tile.addEventListener('dragstart', (e) => {
+      if (zone === 'move') { e.preventDefault(); return; }
+      dragFrom = tiles.indexOf(tile);
+      tile.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', '');
+    });
+    tile.addEventListener('dragend', () => {
+      tile.classList.remove('dragging');
+      tiles.forEach((t) => t.classList.remove('drop-target'));
+      dragFrom = -1;
+    });
+    tile.addEventListener('dragover', (e) => {
+      if (dragFrom < 0) return;
+      e.preventDefault();
+      tiles.forEach((t) => t.classList.toggle('drop-target', t === tile && tiles.indexOf(t) !== dragFrom));
+    });
+    tile.addEventListener('drop', (e) => {
+      if (dragFrom < 0) return;
+      e.preventDefault();
+      const to = tiles.indexOf(tile);
+      if (to !== dragFrom) {
+        moveGame(dragFrom, to);
+        playUiSound('confirm');
+        index = to;
+        zone = 'none';
+        focusGame(index, { silent: true });
+        saveOrder();
+      }
+    });
+    grid.appendChild(tile);
+    return tile;
+  });
+  let dragFrom = -1;
+
+  const headerItems = header.navItems;
+  headerItems.forEach((it, i) => bindPointerFocus(it.el, () => focusHeader(i, { silent: true })));
+
+  let zone = 'grid';
+  let index = clamp(navMemory.menu || 0, 0, Math.max(0, games.length - 1));
+  let headerIndex = 1;
+  let playBtn = null;
+  // Measured from the laid-out DOM, so it always matches what auto-fill
+  // actually fit in the window (resizing re-renders).
+  const cols = retro ? 1 : countGridColumns(tiles.map((t) => ({ el: t })));
+
+  function clearFocus() {
+    tiles.forEach((t) => t.classList.remove('kbd-focus'));
+    headerItems.forEach((it) => it.el.classList.remove('kbd-focus'));
+    if (playBtn) playBtn.classList.remove('kbd-focus');
+    home.classList.remove('zone-play');
+  }
+
+  // dir: +1 = moved down the list, -1 = moved up, 0 = no direction
+  // (first paint / list emptied). Retro uses it to slide the showcase.
+  function fillHero(entry, dir = 0) {
+    // Retro: keep the outgoing showcase (minus any still-leaving layer) so
+    // it can slide away while the new one slides in.
+    const outgoing = retro && dir ? [...hero.children].filter((n) => !n.classList.contains('showcase-out')) : [];
     hero.innerHTML = '';
     playBtn = null;
     const info = el('div', 'hero-info');
-    const title = el('div', 'hero-title', entry.name);
+    const title = el('div', 'hero-title', entry ? entry.name : 'No games yet');
     const meta = el('div', 'hero-meta');
     info.append(title, meta);
 
-    if (entry.kind !== 'game') {
-      meta.textContent = entry.kind === 'settings'
-        ? (state.apps.length ? 'Games, appearance, sound and your profile.' : 'No games yet — add one from Settings.')
-        : 'Close Virtual Launcher.';
+    if (!entry) {
+      meta.classList.add('plain');
+      meta.textContent = 'Open Settings (top right) and choose Add Game.';
       hero.appendChild(info);
       showBackdrop(null);
       return;
     }
 
-    meta.textContent = formatPlaytime(entry.playtimeSeconds);
+    meta.append(iconNode('clock'), el('span', null, formatPlaytime(entry.playtimeSeconds)));
     const actions = el('div', 'hero-actions');
     playBtn = el('div', 'btn primary play-btn');
     playBtn.append(iconNode('play'), el('span', null, 'Play'));
@@ -1439,6 +1827,26 @@ function renderMenu(appEl) {
     bindPointerFocus(playBtn, focusPlay);
     actions.appendChild(playBtn);
     info.appendChild(actions);
+
+    if (retro) {
+      const layer = el('div', 'showcase-layer');
+      layer.append(buildShowcaseCube(entry), info);
+      hero.appendChild(layer);
+      hero.classList.remove('hero-swap', 'swap-up', 'swap-down');
+      if (dir && outgoing.length) {
+        // Moving up the list: old game drops away, new one comes down from
+        // the top. Moving down: the reverse.
+        const out = el('div', 'showcase-layer showcase-out');
+        out.append(...outgoing);
+        hero.appendChild(out);
+        out.addEventListener('animationend', (e) => { if (e.target === out) out.remove(); });
+      }
+      void hero.offsetWidth;
+      hero.classList.add('hero-swap');
+      if (dir && outgoing.length) hero.classList.add(dir < 0 ? 'swap-down' : 'swap-up');
+      showBackdrop(null);
+      return;
+    }
 
     const cover = el('div', 'hero-cover');
     if (entry.gridPath) {
@@ -1459,54 +1867,169 @@ function renderMenu(appEl) {
     showBackdrop(entry.bannerPath);
   }
 
-  function hintsFor(entry) {
-    if (entry?.kind === 'game') return [{ key: '←→', label: 'Browse' }, { key: 'Enter', label: 'Select' }];
-    return [{ key: '←→', label: 'Browse' }, { key: 'Enter', label: 'Open' }];
+  function focusGame(i, { silent = false } = {}) {
+    if (!games.length) return;
+    i = clamp(i, 0, games.length - 1);
+    const changed = i !== index || zone !== 'grid';
+    if (!changed) return;
+    if (!silent) playUiSound('move');
+    const heroChanged = i !== index || !playBtn;
+    const dir = playBtn ? Math.sign(i - index) : 0;
+    index = i;
+    navMemory.menu = index;
+    zone = 'grid';
+    clearFocus();
+    tiles[index].classList.add('kbd-focus');
+    revealFocused(tiles[index]);
+    if (heroChanged) fillHero(games[index], dir);
+    setHints([{ key: retro ? '↑↓' : '↑↓←→', label: 'Browse' }, { key: 'Enter', label: 'Select' }, { key: 'M', label: 'Move' }]);
   }
 
   function focusPlay() {
     if (!playBtn || zone === 'play') return;
     zone = 'play';
+    clearFocus();
     home.classList.add('zone-play');
+    tiles[index]?.classList.add('kbd-focus');
     playBtn.classList.add('kbd-focus');
-    setHints([{ key: '↑', label: 'Back' }, { key: 'Enter', label: 'Play' }]);
+    setHints([{ key: 'Enter', label: 'Play' }, { key: 'Esc', label: 'Back' }]);
   }
 
-  function focusRow(index) {
-    zone = 'row';
-    home.classList.remove('zone-play');
-    if (playBtn) playBtn.classList.remove('kbd-focus');
-    setHints(hintsFor(entries[index]));
+  function focusHeader(i, { silent = false } = {}) {
+    i = clamp(i, 0, headerItems.length - 1);
+    if (zone === 'header' && i === headerIndex) return;
+    if (!silent) playUiSound('move');
+    zone = 'header';
+    headerIndex = i;
+    clearFocus();
+    headerItems[headerIndex].el.classList.add('kbd-focus');
+    const hints = [{ key: '←→', label: 'Choose' }, { key: 'Enter', label: 'Open' }];
+    if (games.length) hints.push({ key: '↓', label: 'Games' });
+    setHints(hints);
   }
 
-  // Takes the index from onFocus rather than reading nav.getIndex() —
-  // createNav invokes onFocus synchronously during its own construction,
-  // before `const nav` below has been assigned.
-  const nav = createNav(items, {
-    onFocus: (_item, i) => {
-      fillHero(entries[i]);
-      focusRow(i);
-    },
-  });
+  // --- reordering (Move mode and drag and drop) ---
 
-  // This screen runs its own row/play zone state machine on top of
-  // createNav, so the sounds for the zone switches are called out here
-  // rather than coming for free from the nav constructor.
+  // Moves one game from position `from` to `to`, in the data and on screen.
+  function moveGame(from, to) {
+    const [g] = games.splice(from, 1);
+    games.splice(to, 0, g);
+    const [t] = tiles.splice(from, 1);
+    tiles.splice(to, 0, t);
+    grid.insertBefore(t, tiles[to + 1] || null);
+  }
+
+  async function saveOrder() {
+    try {
+      state.apps = await window.api.reorderApps(games.map((g) => g.slug));
+    } catch (e) {
+      showError('Could not save the new order', e?.message || String(e));
+    }
+  }
+
+  let moveStartOrder = null;
+
+  function startMove() {
+    if (!games.length || zone !== 'grid') return;
+    playUiSound('confirm');
+    zone = 'move';
+    moveStartOrder = games.map((g) => g.slug);
+    tiles[index].classList.add('moving');
+    home.classList.add('zone-move');
+    setHints([
+      { key: retro ? '↑↓' : '↑↓←→', label: 'Move' },
+      { key: 'Enter', label: 'Drop' },
+      { key: 'Esc', label: 'Cancel' },
+    ]);
+  }
+
+  function stepMove(to) {
+    if (to < 0 || to >= games.length || to === index) return;
+    playUiSound('move');
+    moveGame(index, to);
+    index = to;
+    navMemory.menu = index;
+    revealFocused(tiles[index]);
+  }
+
+  function endMove(keep) {
+    tiles[index].classList.remove('moving');
+    home.classList.remove('zone-move');
+    const moved = games[index];
+    if (keep) {
+      playUiSound('confirm');
+      if (games.map((g) => g.slug).join('\n') !== moveStartOrder.join('\n')) saveOrder();
+    } else {
+      playUiSound('back');
+      // Put everything back where it started.
+      moveStartOrder.forEach((slug, to) => {
+        const from = games.findIndex((g) => g.slug === slug);
+        if (from !== to) moveGame(from, to);
+      });
+      index = games.indexOf(moved);
+    }
+    moveStartOrder = null;
+    zone = 'none';
+    focusGame(index, { silent: true });
+  }
+
+  function backToGrid() {
+    if (!games.length) return;
+    playUiSound('back');
+    zone = 'none';
+    focusGame(index, { silent: true });
+  }
+
+  // Initial focus.
+  if (games.length) {
+    zone = 'none';
+    focusGame(index, { silent: true });
+  } else {
+    fillHero(null);
+    zone = 'none';
+    focusHeader(1, { silent: true });
+  }
+
   currentKeyHandler = (e) => {
-    const focused = entries[nav.getIndex()];
+    const k = e.key;
+    const handled = () => e.preventDefault();
+    if (zone === 'header') {
+      if (k === 'ArrowLeft') { focusHeader(headerIndex - 1); handled(); }
+      else if (k === 'ArrowRight') { focusHeader(headerIndex + 1); handled(); }
+      else if (k === 'ArrowDown' || k === 'Escape') { backToGrid(); handled(); }
+      else if (k === 'Enter' || k === ' ') { playUiSound('confirm'); headerItems[headerIndex].activate(); handled(); }
+      return;
+    }
     if (zone === 'play') {
-      if (e.key === 'ArrowUp' || e.key === 'Escape') { playUiSound('back'); focusRow(nav.getIndex()); e.preventDefault(); return; }
-      if (e.key === 'Enter' || e.key === ' ') { playUiSound('confirm'); launchGame(focused); e.preventDefault(); }
+      if (k === 'Escape' || k === 'ArrowDown' || (retro && k === 'ArrowLeft')) { backToGrid(); handled(); }
+      else if (k === 'ArrowUp') { focusHeader(headerIndex); handled(); }
+      else if (k === 'Enter' || k === ' ') { playUiSound('confirm'); launchGame(games[index]); handled(); }
       return;
     }
-    if ((e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') && focused?.kind === 'game') {
-      playUiSound('move');
-      focusPlay();
-      e.preventDefault();
+    if (zone === 'move') {
+      if (k === 'ArrowRight') stepMove(index + 1);
+      else if (k === 'ArrowLeft') stepMove(index - 1);
+      else if (k === 'ArrowDown') {
+        if (retro) stepMove(index + 1);
+        else if (index + cols < games.length) stepMove(index + cols);
+        // Last row is short: drop onto its final slot instead.
+        else if (Math.floor(index / cols) < Math.floor((games.length - 1) / cols)) stepMove(games.length - 1);
+      } else if (k === 'ArrowUp') stepMove(retro ? index - 1 : index - cols);
+      else if (k === 'Enter' || k === ' ' || k === 'm' || k === 'M') endMove(true);
+      else if (k === 'Escape') endMove(false);
+      else return;
+      handled();
       return;
     }
-    if (e.key === 'ArrowDown') { e.preventDefault(); return; }
-    nav.handleKey(e);
+    // grid
+    if (k === 'm' || k === 'M') { startMove(); handled(); }
+    else if (retro && k === 'ArrowRight') { if (playBtn) { playUiSound('move'); focusPlay(); } handled(); }
+    else if (retro && k === 'ArrowLeft') { handled(); }
+    else if (k === 'ArrowRight') { focusGame(index + 1); handled(); }
+    else if (k === 'ArrowLeft') { if (index % cols !== 0) focusGame(index - 1); handled(); }
+    else if (k === 'ArrowDown') { if (index + cols < games.length) focusGame(index + cols); else if (Math.floor(index / cols) < Math.floor((games.length - 1) / cols)) focusGame(games.length - 1); handled(); }
+    else if (k === 'ArrowUp') { if (index - cols >= 0) focusGame(index - cols); else focusHeader(headerIndex); handled(); }
+    else if (k === 'Enter' || k === ' ') { playUiSound('move'); focusPlay(); handled(); }
   };
 }
 
@@ -1520,6 +2043,37 @@ function renderSettings(appEl) {
   });
   content.appendChild(gridEl);
 
+  const nav = create2DNav(items, countGridColumns(items), { onEscape: goBack });
+  currentKeyHandler = (e) => nav.handleKey(e);
+  setHints(HINTS.grid);
+}
+
+/* ---------- menu layout ---------- */
+
+function renderLayout(appEl) {
+  const current = MENU_LAYOUTS.find((l) => l.id === state.layout) || MENU_LAYOUTS[0];
+  const content = buildScreen(appEl, 'Menu Layout', `${current.name} — ${current.desc} Your games and settings stay the same.`);
+  const goBack = () => goTo('settings');
+  const entries = MENU_LAYOUTS.map((l) => ({ kind: 'layoutOption', name: l.name, layout: l }))
+    .concat([{ kind: 'back', name: 'Back' }]);
+  const { el: gridEl, items } = buildTileCollection(entries, async (entry) => {
+    if (entry.kind === 'back') { goBack(); return; }
+    if (state.layout === entry.layout.id) return;
+    state.layout = entry.layout.id;
+    applyLayout();
+    await persistDisplaySettings();
+    render();
+  }, {
+    tileOptions: (entry) => entry.kind === 'back'
+      ? { action: 'Back' }
+      : {
+        action: 'Use',
+        active: state.layout === entry.layout.id,
+        art: iconNode(entry.layout.icon, 'tile-icon'),
+        extraClass: `layout-option layout-${entry.layout.id}`,
+      },
+  });
+  content.appendChild(gridEl);
   const nav = create2DNav(items, countGridColumns(items), { onEscape: goBack });
   currentKeyHandler = (e) => nav.handleKey(e);
   setHints(HINTS.grid);
@@ -2094,11 +2648,14 @@ function renderColor(appEl) {
 
 const STATE_KEYS = [
   'apps', 'user', 'themeColor', 'themeMode', 'fontPath', 'fontFamily', 'fontSize', 'customFonts',
-  'timezone', 'timeFormat', 'timezones', 'showSeconds', 'musicPath', 'musicVolume', 'musicMuted',
+  'timezone', 'timeFormat', 'timezones', 'showSeconds', 'layout', 'musicPath', 'musicVolume', 'musicMuted',
   'customMusic', 'uiSounds', 'customUiSounds',
 ];
 
 async function init() {
+  // Lets the stylesheet make room for the macOS traffic lights, which sit
+  // over the page with the inset title bar (see createWindow in main.js).
+  document.documentElement.dataset.platform = window.api.platform;
   const data = await window.api.getState();
   for (const key of STATE_KEYS) state[key] = data[key];
   state.theme = Theme.computeTheme(state.themeColor, state.themeMode);
@@ -2109,6 +2666,7 @@ async function init() {
     applyCustomFontScale(state.customFonts.find((f) => f.fileName === activeFileName)?.scale || 1);
   }
   applyFontSize(state.fontSize);
+  applyLayout();
   setupBackgroundMusic();
 
   window.api.onAppsUpdated((apps) => {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -8,7 +8,6 @@ const { spawn, execFileSync, execFile } = require('child_process');
 // Bundled, read-only assets — shipped inside the app itself, same in dev
 // and in a packaged build, so these stay relative to this file rather than
 // the (dev-only) repo root.
-const ASSETS_DIR = path.join(__dirname, 'assets');
 const APP_ICON_PATH = path.join(__dirname, 'build', 'icon.png');
 
 // Per-user data (games, settings, profile, cached icons) lives in Electron's
@@ -126,28 +125,6 @@ function removeStoredFile(dir, list, fileName) {
   return { list: list.filter((f) => f.fileName !== fileName), removed };
 }
 
-// One-time migration from this project's old pre-packaging layout (data
-// files sitting next to the repo). Safe to call every launch: it only ever
-// copies when the new location doesn't have the file yet, and it never
-// deletes the old files — they're left in place as a frozen snapshot.
-function migrateLegacyDataIfNeeded() {
-  const legacyRoot = path.join(__dirname, '..');
-  const moves = [
-    [path.join(legacyRoot, 'apps.json'), appsPath()],
-    [path.join(legacyRoot, 'settings.json'), settingsPath()],
-    [path.join(legacyRoot, 'user.json'), userJsonPath()],
-  ];
-  fs.mkdirSync(userDataDir(), { recursive: true });
-  for (const [oldPath, newPath] of moves) {
-    if (fs.existsSync(newPath) || !fs.existsSync(oldPath)) continue;
-    try {
-      fs.copyFileSync(oldPath, newPath);
-    } catch {
-      // best-effort — a fresh file is created normally on first save either way
-    }
-  }
-}
-
 const TIMEZONES = [
   'UTC', 'America/Los_Angeles', 'America/Denver', 'America/Chicago', 'America/New_York',
   'America/Sao_Paulo', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Moscow',
@@ -156,8 +133,8 @@ const TIMEZONES = [
 ];
 
 const DEFAULT_THEME_COLOR = '#2f8fe0';
-const WINDOW_W = 960;
-const WINDOW_H = 600;
+const WINDOW_W = 1280;
+const WINDOW_H = 800;
 
 let mainWindow = null;
 
@@ -332,6 +309,7 @@ function loadSettings() {
     timezone: typeof data.timezone === 'string' ? data.timezone : null,
     timeFormat: data.time_format === '12h' ? '12h' : '24h',
     showSeconds: data.show_seconds === true,
+    layout: MENU_LAYOUTS.includes(data.menu_layout) ? data.menu_layout : 'handheld',
     themeMode: data.theme_mode === 'light' ? 'light' : 'dark',
     musicPath,
     musicVolume: Number.isFinite(data.music_volume) ? Math.max(0, Math.min(1, data.music_volume)) : 0.5,
@@ -351,8 +329,12 @@ function saveSettings(themeColor, themeMode) {
   writeRawSettings({ theme_color: themeColor, theme_mode: themeMode === 'light' ? 'light' : 'dark' });
 }
 
-function saveDisplaySettings({ fontPath, fontFamily, fontSize, timezone, timeFormat, showSeconds }) {
+// Home-screen styles the user can switch between (Settings → Menu Layout).
+const MENU_LAYOUTS = ['handheld', 'retro'];
+
+function saveDisplaySettings({ fontPath, fontFamily, fontSize, timezone, timeFormat, showSeconds, layout }) {
   writeRawSettings({
+    menu_layout: MENU_LAYOUTS.includes(layout) ? layout : 'handheld',
     font_path: fontPath || null,
     font_family: fontFamily || null,
     font_size: fontSize || 'medium',
@@ -460,14 +442,19 @@ function createWindow() {
   // background (visible for a frame before the page paints) doesn't flash
   // black-then-white on a light-mode profile.
   const startupBg = loadSettings().themeMode === 'light' ? '#eef1f6' : '#000000';
+  // A regular window, not fullscreen: sized to most of the screen it opens
+  // on, but never past the preferred size on a large display.
+  const { width: areaW, height: areaH } = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: WINDOW_W,
-    height: WINDOW_H,
-    minWidth: 640,
-    minHeight: 420,
+    width: Math.min(WINDOW_W, Math.round(areaW * 0.85)),
+    height: Math.min(WINDOW_H, Math.round(areaH * 0.85)),
+    minWidth: 760,
+    minHeight: 480,
     center: true,
     resizable: true,
-    fullscreen: true,
+    fullscreenable: true,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 18, y: 18 },
     icon: APP_ICON_PATH,
     backgroundColor: startupBg,
     webPreferences: {
@@ -488,8 +475,27 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
-  migrateLegacyDataIfNeeded();
+// Only one copy of the launcher may run at a time. Two copies would each
+// read and write the same apps.json / settings.json (one overwriting the
+// other's changes) and double-count playtime. A second launch quits
+// straight away and brings the existing window to the front instead.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!app.isReady()) return;
+    if (!mainWindow) {
+      createWindow();
+      return;
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
+
+if (gotSingleInstanceLock) app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock && fs.existsSync(APP_ICON_PATH)) {
     app.dock.setIcon(APP_ICON_PATH);
   }
@@ -513,7 +519,7 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.handle('get-state', () => {
-  const { themeColor, themeMode, fontPath, fontFamily, fontSize, customFonts, timezone, timeFormat, showSeconds, musicPath, musicVolume, musicMuted, customMusic, uiSounds, customUiSounds } = loadSettings();
+  const { themeColor, themeMode, fontPath, fontFamily, fontSize, customFonts, timezone, timeFormat, showSeconds, layout, musicPath, musicVolume, musicMuted, customMusic, uiSounds, customUiSounds } = loadSettings();
   return {
     apps: loadApps(),
     user: loadUser(),
@@ -526,6 +532,7 @@ ipcMain.handle('get-state', () => {
     timezone,
     timeFormat,
     showSeconds,
+    layout,
     musicPath,
     musicVolume,
     musicMuted,
@@ -533,7 +540,6 @@ ipcMain.handle('get-state', () => {
     uiSounds,
     customUiSounds,
     timezones: TIMEZONES,
-    assetsDir: ASSETS_DIR,
   };
 });
 
@@ -755,6 +761,21 @@ ipcMain.handle('update-app', (_event, { slug, name, iconPath, bannerPath, gridPa
   if (bannerPath !== undefined) entry.bannerPath = bannerPath;
   if (gridPath !== undefined) entry.gridPath = gridPath;
   saveApps(apps);
+  return loadApps();
+});
+
+// Saves a new game order (home screen Move mode / drag and drop). Takes
+// only the slugs and re-reads apps.json, so playtime or art saved in the
+// meantime is kept; any game missing from the list stays, at the end.
+ipcMain.handle('reorder-apps', (_event, slugs) => {
+  const apps = loadApps();
+  if (!Array.isArray(slugs)) return apps;
+  const rank = new Map(slugs.map((s, i) => [s, i]));
+  const ordered = apps
+    .map((a, i) => ({ a, r: rank.has(a.slug) ? rank.get(a.slug) : slugs.length + i }))
+    .sort((x, y) => x.r - y.r)
+    .map((x) => x.a);
+  saveApps(ordered);
   return loadApps();
 });
 

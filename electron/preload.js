@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  platform: process.platform,
   getState: () => ipcRenderer.invoke('get-state'),
   chooseAppPath: () => ipcRenderer.invoke('choose-app-path'),
   chooseImagePath: () => ipcRenderer.invoke('choose-image-path'),
@@ -11,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   addApp: (payload) => ipcRenderer.invoke('add-app', payload),
   updateApp: (payload) => ipcRenderer.invoke('update-app', payload),
   removeApp: (slug) => ipcRenderer.invoke('remove-app', slug),
+  reorderApps: (slugs) => ipcRenderer.invoke('reorder-apps', slugs),
   saveSettings: (payload) => ipcRenderer.invoke('save-settings', payload),
   saveDisplaySettings: (payload) => ipcRenderer.invoke('save-display-settings', payload),
   updateUser: (payload) => ipcRenderer.invoke('update-user', payload),

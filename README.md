@@ -8,10 +8,7 @@ your profile, colors, fonts, the clock, music and menu sounds). Built to be
 fully controller-operable: every action lives in a navigable row or list,
 nothing is hidden behind a mouse-only button.
 
-There are two versions in this repo:
-
-- **`electron/`** — the current, actively developed version (Electron/HTML/CSS/JS). This is the one to run.
-- **`console_launcher.py`** — the original Python/Tkinter prototype. Still works standalone, no longer being extended.
+The app lives in **`electron/`** (Electron/HTML/CSS/JS).
 
 ## Running it
 
@@ -29,12 +26,6 @@ it isn't part of the repo itself, so a plain clone won't have it.)
 cd electron
 npm install   # first time only
 npm start
-```
-
-The legacy Python version still runs standalone with no dependencies:
-
-```
-python3 console_launcher.py
 ```
 
 ## Installing a prebuilt copy
@@ -174,22 +165,13 @@ things in), not this repo:
 | Windows | `%APPDATA%\virtual-launcher-electron\` |
 | Linux | `~/.config/virtual-launcher-electron/` |
 
-The first time you run the app, it copies `apps.json`/`settings.json`/`user.json`
-from the repo root (the pre-packaging layout) into that folder if they're
-not there yet — a one-time migration that never touches or deletes the
-repo-root originals, which just stay as a frozen snapshot from that point on.
-
 ## Files
 
 | Path | What it is |
 |---|---|
 | `electron/` | The current app — Electron main process (`main.js`), preload bridge, and the renderer (`renderer/`). |
-| `electron/assets/`, `electron/build/` | Bundled, read-only assets shipped with the app itself (UI icons, the app icon in every format each platform's packager wants) — separate from `assets/` at the repo root, which the app no longer depends on. |
+| `electron/build/` | The app icon in every format each platform's packager wants. |
 | `Download/` | Local staging spot for build output before it's uploaded to a [GitHub Release](https://github.com/joshuacakinyemi-collab/Virtual-Launcher/releases) — that's where end users actually get it (see [Installing a prebuilt copy](#installing-a-prebuilt-copy)). Gitignored; not part of the repo itself. |
-| `console_launcher.py` | The original Python/Tkinter prototype. Independent of `electron/`. |
-| `apps.json`, `settings.json`, `user.json` | A one-time migration seed for first run (see [Where your data lives](#where-your-data-lives)) — no longer the live data after that. |
-| `assets/` | Used by `console_launcher.py` only; the Electron app has its own copy under `electron/assets/`. |
-| `pictures/app_icon.png` | The Python launcher's window icon (the Electron app uses `electron/build/icon.png`). |
 | `guide/` | Reference UIs used for visual/asset inspiration. Not part of the app; gitignored. |
 
 ## Notes

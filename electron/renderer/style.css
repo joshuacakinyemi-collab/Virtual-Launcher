@@ -54,9 +54,25 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   --lift: 0 14px 34px -10px color-mix(in srgb, var(--glow) 55%, rgba(0,0,0,0.6));
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --gutter: clamp(18px, 5vw, 80px);
-  --footer-h: 48px;
+  --gutter: clamp(16px, 3.4vw, 48px);
+  --footer-h: 44px;
+
+  /* Dual-screen handheld frame. The shell takes on the Menu Color, the
+     way a handheld comes in different plastics; the two screens sit in
+     dark bezels on it, joined by a hinge. */
+  --shell: color-mix(in srgb, var(--accent) 34%, var(--tile));
+  --shell-hi: color-mix(in srgb, var(--shell) 82%, #fff 18%);
+  --shell-lo: color-mix(in srgb, var(--shell) 78%, #000 22%);
+  --bezel: color-mix(in srgb, var(--bg) 70%, #000 30%);
+  --shell-pad: clamp(10px, 1.5vw, 20px);
+  --shell-top: var(--shell-pad);
+  --hinge-h: clamp(18px, 3.2vh, 28px);
+  --screen-radius: 12px;
 }
+
+/* macOS draws the traffic lights over the page; they sit in a taller top
+   bezel instead of on the screen. */
+html[data-platform="darwin"] { --shell-top: 38px; }
 
 /* ---------- background layers ---------- */
 
@@ -67,18 +83,22 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--shell-hi) 60%, transparent), transparent 70%),
+    linear-gradient(to bottom, var(--shell-hi), var(--shell) 48%, var(--shell-lo) 50%, var(--shell) 54%, var(--shell-lo));
   overflow: hidden;
 }
 
-.bg::before, .bg::after {
+/* The ambient glow now lives inside the screens (.backdrop / .ds-bottom),
+   not on the plastic. */
+.backdrop::before, .ds-bottom::before {
   content: '';
   position: absolute;
   border-radius: 50%;
   will-change: transform;
 }
 
-.bg::before {
+.backdrop::before {
   width: 110vmax;
   height: 110vmax;
   right: -45vmax;
@@ -87,7 +107,9 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   animation: drift-a 18s ease-in-out infinite alternate;
 }
 
-.bg::after {
+.ds-bottom::before {
+  z-index: 0;
+  pointer-events: none;
   width: 90vmax;
   height: 90vmax;
   left: -40vmax;
@@ -110,9 +132,11 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
    image fades in over the previous one, then the scrim below keeps the
    left and bottom dark enough for the title and footer to stay legible. */
 .backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
+  background: var(--bg);
   pointer-events: none;
 }
 
@@ -128,7 +152,7 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 }
 
 .backdrop-img.shown {
-  opacity: 0.85;
+  opacity: 1;
   transform: scale(1);
 }
 
@@ -138,9 +162,9 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 75%, transparent) 30%, transparent 65%),
-    linear-gradient(to right, color-mix(in srgb, var(--bg) 88%, transparent) 0%, color-mix(in srgb, var(--bg) 40%, transparent) 45%, transparent 75%),
-    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 70%, transparent) 0%, transparent 22%);
+    linear-gradient(to top, color-mix(in srgb, var(--bg) 85%, transparent) 0%, color-mix(in srgb, var(--bg) 45%, transparent) 22%, transparent 45%),
+    linear-gradient(to right, color-mix(in srgb, var(--bg) 70%, transparent) 0%, color-mix(in srgb, var(--bg) 20%, transparent) 35%, transparent 55%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 55%, transparent) 0%, transparent 16%);
 }
 
 /* Not 100vh: body has `zoom` applied (Text Size / font scale), and vh is
@@ -151,15 +175,90 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   position: relative;
   z-index: 1;
   height: 100%;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--hinge-h) minmax(0, 1fr);
+  padding: var(--shell-top) var(--shell-pad) var(--shell-pad);
+  /* The plastic around the screens moves the window. */
+  -webkit-app-region: drag;
 }
 
-/* Arriving on a screen (not a same-screen re-render — see render()). */
-#app.screen-enter > .screen,
-#app.screen-enter > .home {
-  animation: screen-in 0.34s var(--ease) both;
+/* ---------- dual screens ---------- */
+
+.ds-screen {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--screen-radius);
+  background: var(--bg);
+  box-shadow:
+    0 0 0 clamp(4px, 0.6vw, 8px) var(--bezel),
+    0 0 0 calc(clamp(4px, 0.6vw, 8px) + 1px) color-mix(in srgb, var(--shell-lo) 80%, #000),
+    inset 0 0 0 1px color-mix(in srgb, var(--fg) 6%, transparent);
+  -webkit-app-region: no-drag;
 }
+
+/* A faint glass sheen across each screen, above content but never in the
+   way of it. */
+.ds-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, #fff 5%, transparent) 0%, transparent 38%);
+  box-shadow: inset 0 2px 10px rgba(0,0,0,0.35);
+}
+
+.ds-top > :not(.backdrop) { position: relative; z-index: 2; }
+
+/* The bottom screen is the "touch" screen: a fine grid over the glow. */
+.ds-bottom {
+  background:
+    linear-gradient(color-mix(in srgb, var(--fg) 4.5%, transparent) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(90deg, color-mix(in srgb, var(--fg) 4.5%, transparent) 1px, transparent 1px) 0 0 / 18px 18px,
+    var(--bg);
+}
+
+.ds-bottom > * { position: relative; z-index: 1; }
+
+/* The hinge: two knuckles at the ends and a power light between them. */
+.ds-hinge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(6px, 1.5vw, 24px);
+}
+
+.ds-knuckle {
+  width: clamp(48px, 9vw, 120px);
+  height: 62%;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, var(--shell-hi), var(--shell) 45%, var(--shell-lo));
+  box-shadow: 0 1px 2px rgba(0,0,0,0.35), inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent);
+}
+
+.ds-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--glow);
+  box-shadow: 0 0 6px 1px var(--glow);
+  animation: led-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes led-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* Arriving on a screen (not a same-screen re-render — see render()). The
+   top screen settles first, then the bottom one, like both lighting up. */
+#app.screen-enter > .ds-top { animation: screen-in 0.34s var(--ease) both; }
+#app.screen-enter > .ds-bottom { animation: screen-in 0.34s var(--ease) 0.06s both; }
 
 @keyframes screen-in {
   from { opacity: 0; transform: translateY(14px); }
@@ -181,13 +280,25 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 
 .header {
   flex: 0 0 auto;
-  height: clamp(54px, 9vh, 78px);
+  height: clamp(40px, 6.4vh, 54px);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 var(--gutter);
+  padding: 0 clamp(10px, 1.6vw, 22px);
+  /* The top screen's status bar. */
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(6px);
 }
+
+.header {
+  /* The header doubles as the window's title bar: drag it to move the
+     window, while its own controls stay clickable. */
+  -webkit-app-region: drag;
+}
+
+.header-player, .header-icon-btn { -webkit-app-region: no-drag; }
 
 .header-player {
   flex: 0 1 auto;
@@ -205,8 +316,8 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 
 .avatar {
   flex: 0 0 auto;
-  width: clamp(30px, 5vh, 40px);
-  height: clamp(30px, 5vh, 40px);
+  width: clamp(26px, 4.2vh, 34px);
+  height: clamp(26px, 4.2vh, 34px);
   border-radius: 50%;
   overflow: hidden;
   display: grid;
@@ -237,15 +348,15 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 }
 
 .clock {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   margin-right: 10px;
 }
 
 .header-icon-btn {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -259,52 +370,94 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 
 /* ---------- home: game row + hero ---------- */
 
-.home {
+/* ---------- home: game grid (bottom screen) ---------- */
+
+.game-grid-outer {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  /* Room for the enlarged focused card and its ring. */
+  padding: 14px var(--gutter) calc(var(--footer-h) + 10px);
+  scroll-padding: 14px 0 calc(var(--footer-h) + 10px);
+}
+
+.game-grid {
+  display: grid;
+  /* auto-fill wraps to however many columns fit; renderMenu measures the
+     result so Up/Down matches what's on screen. */
+  grid-template-columns: repeat(auto-fill, var(--card-w));
+  justify-content: start;
+  gap: clamp(12px, 2vh, 20px) clamp(12px, 1.6vw, 22px);
+}
+
+.home { --card-w: clamp(72px, min(10vw, 17vh), 136px); }
+
+.game-card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  --game-tile: clamp(72px, 14vh, 148px);
+  gap: 8px;
+  cursor: pointer;
 }
 
-/* The tiles scale up on focus, so the row needs vertical breathing room
-   inside its own scroll container (which clips on both axes once
-   overflow-x is set) for the enlarged tile and its ring. */
-.game-row-outer {
-  flex: 0 0 auto;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  scroll-padding-inline: var(--gutter);
+.game-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 18px -10px rgba(0,0,0,0.6);
+  opacity: 0.8;
+  transition: transform 0.24s var(--ease), box-shadow 0.24s var(--ease), opacity 0.2s ease;
 }
 
-.game-row-outer::-webkit-scrollbar { display: none; }
+/* Game art fills its tile like a cover instead of floating as a small
+   icon in an empty box. */
+.game-art-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.game-art .letter { font-size: 44cqw; font-weight: 800; color: var(--fg); }
 
-.game-row {
-  display: flex;
-  align-items: center;
-  gap: clamp(10px, 1.4vw, 18px);
-  width: max-content;
-  padding: 18px var(--gutter) 22px;
+.game-card-label {
+  font-size: clamp(11px, 1.6vh, 13px);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--dim-fg);
+  /* Two lines, then an ellipsis, so long names never spill or get cut
+     mid-word on one line. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-height: 2.5em;
+  transition: color 0.2s ease;
 }
 
-.game-tile { width: var(--game-tile); }
+.game-card.kbd-focus .game-art {
+  opacity: 1;
+  transform: scale(1.06);
+  box-shadow: var(--focus-ring), var(--lift);
+}
+.game-card.kbd-focus .game-card-label { color: var(--fg); }
 
-/* Settings/Quit sit apart from the games, and smaller, like a console's
-   system icons at the end of the game row. */
-.game-tile:not(.system) + .game-tile.system { margin-left: clamp(12px, 2vw, 28px); }
-.game-tile.system { width: calc(var(--game-tile) * 0.62); }
-.game-tile.system .tile-art { border-radius: 50%; background: var(--surface); }
-
-.game-tile.kbd-focus .tile-art { transform: scale(1.12); }
-.game-tile.system.kbd-focus .tile-art { transform: scale(1.18); }
-
-/* While Play has focus, the game it belongs to keeps a quieter outline so
-   it's still clear which tile the hero is showing. */
-.home.zone-play .game-tile.kbd-focus .tile-art {
-  transform: scale(1.04);
+/* While Play (top screen) has focus, its game keeps a quieter outline. */
+.home.zone-play .game-card.kbd-focus .game-art {
+  transform: none;
   box-shadow: 0 0 0 2px var(--line-strong);
 }
+
+.home .empty-note { grid-column: 1 / -1; padding: 20px 4px; }
+
+/* Header buttons can take controller/keyboard focus on the home screen. */
+.header-player.kbd-focus { background: var(--surface-hi); box-shadow: var(--focus-ring); }
+.header-icon-btn.kbd-focus { background: var(--surface-hi); box-shadow: var(--focus-ring); }
+.header-icon-btn.power.kbd-focus { background: #d9423a; color: #fff; }
 
 .hero {
   flex: 1;
@@ -314,7 +467,7 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   align-items: flex-end;
   justify-content: space-between;
   gap: 32px;
-  padding: 0 var(--gutter) calc(var(--footer-h) + clamp(12px, 4vh, 40px));
+  padding: clamp(10px, 2.4vh, 24px) var(--gutter) clamp(12px, 3vh, 30px);
 }
 
 .hero-info {
@@ -326,9 +479,10 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 }
 
 .hero-title {
-  font-size: clamp(28px, 7vh, 72px);
+  font-size: clamp(22px, min(5vh, 4.2vw), 50px);
   font-weight: 800;
-  line-height: 1.02;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
   letter-spacing: -0.02em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -338,22 +492,35 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 }
 
 .hero-meta {
-  font-size: clamp(13px, 2vh, 16px);
-  color: var(--dim-fg);
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  backdrop-filter: blur(6px);
+  font-size: clamp(12px, 1.8vh, 15px);
+  color: var(--fg);
   font-weight: 600;
 }
+
+.hero-meta:empty { display: none; }
+.hero-meta .icon svg { width: 15px; height: 15px; }
+.hero-meta.plain { padding: 0; background: none; box-shadow: none; backdrop-filter: none; color: var(--dim-fg); }
 
 .hero-actions {
   display: flex;
   gap: 12px;
-  margin-top: clamp(8px, 2.4vh, 22px);
+  margin-top: clamp(4px, 1.6vh, 14px);
 }
 
 .hero-cover {
   flex: 0 0 auto;
-  height: clamp(120px, 40vh, 400px);
+  height: 100%;
   aspect-ratio: 2 / 3;
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line), 0 24px 60px -18px rgba(0,0,0,0.7);
@@ -383,20 +550,19 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   to { opacity: 1; transform: none; }
 }
 
-@media (max-height: 540px), (max-width: 760px) {
+@media (max-height: 600px) {
   .hero-cover, .hero-cover.empty { display: none; }
 }
 
 /* Short windows: tighten the row and hero so the title and Play button
    never ride up into the game row. */
 @media (max-height: 560px) {
-  .home { --game-tile: clamp(56px, 13vh, 80px); }
-  .game-row { padding: 10px var(--gutter) 14px; }
-  .hero { padding-bottom: calc(var(--footer-h) + 8px); }
+  .home { --card-w: clamp(64px, 9vw, 84px); }
+  .hero { padding-bottom: 10px; }
   .hero-info { gap: 4px; }
   .hero-title { font-size: clamp(22px, 6vh, 32px); -webkit-line-clamp: 1; }
   .hero-actions { margin-top: 8px; }
-  .play-btn { padding: 11px 32px; font-size: 16px; }
+  .play-btn { padding: 10px 30px; font-size: 15px; }
   .screen-head { padding-top: 0; }
 }
 
@@ -552,17 +718,16 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 
 /* ---------- sub-screens ---------- */
 
-.screen {
-  flex: 1;
+.screen { padding: 0 var(--gutter); }
+
+/* Sub-screen titles fill the top screen, anchored low like the hero. */
+.screen-head {
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 var(--gutter);
-}
-
-.screen-head {
-  flex: 0 0 auto;
-  padding: clamp(4px, 2.4vh, 24px) 0 clamp(10px, 2.4vh, 22px);
+  justify-content: flex-end;
+  padding: 10px var(--gutter) clamp(12px, 3vh, 30px);
 }
 
 .screen-title {
@@ -590,7 +755,7 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   flex-direction: column;
   align-items: stretch;
   margin: 0 -8px;
-  padding: 6px 8px calc(var(--footer-h) + 24px);
+  padding: 14px 8px calc(var(--footer-h) + 16px);
   scroll-padding: 12px 0 calc(var(--footer-h) + 16px);
 }
 
@@ -598,6 +763,8 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 
 .screen-content > .list,
 .screen-content > .empty-note { max-width: 680px; }
+
+.screen-content > .section-label:first-child { margin-top: 4px; }
 
 .section-label {
   margin: 24px 0 10px 4px;
@@ -779,16 +946,18 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
    the only on-screen cue for what Enter/Escape/arrows do in it. */
 .footer-hints {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  /* Lines up with the inside of the bottom screen. */
+  left: var(--shell-pad);
+  right: var(--shell-pad);
+  bottom: var(--shell-pad);
   z-index: 21;
   height: var(--footer-h);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 24px;
+  gap: 22px;
   padding: 0 var(--gutter);
+  border-radius: 0 0 var(--screen-radius) var(--screen-radius);
   background: linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 92%, transparent) 55%, transparent);
   pointer-events: none;
 }
@@ -816,9 +985,24 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   color: var(--fg);
 }
 
-.hint-key.pad { width: 24px; padding: 0; border-radius: 50%; }
-.hint-key.pad-a { background: var(--fg); color: var(--bg); box-shadow: none; }
-.hint-key.pad-b { background: transparent; box-shadow: inset 0 0 0 2px var(--fg); }
+/* Controller face buttons (shown while a gamepad is connected). Xbox:
+   solid colored letters. PlayStation: dark buttons with colored symbols. */
+.hint-key.pad { width: 24px; padding: 0; border-radius: 50%; box-shadow: none; font-size: 12px; }
+.hint-key.pad-a { background: #5cb82e; color: #fff; }
+.hint-key.pad-b { background: #e0453a; color: #fff; }
+.hint-key.pad-y { background: #f0c030; color: #3a2a00; }
+.hint-key.pad-cross,
+.hint-key.pad-circle,
+.hint-key.pad-triangle { background: #1d2230; font-size: 13px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15); }
+.hint-key.pad-cross { color: #8fb4ff; }
+.hint-key.pad-circle { color: #ff7a7a; }
+.hint-key.pad-triangle { color: #4fd6b4; }
+
+/* D-pad: the directions that do something on this screen are lit. */
+.hint-key.dpad { width: 26px; height: 26px; padding: 0; background: none; box-shadow: none; }
+.hint-key.dpad svg { width: 100%; height: 100%; }
+.hint-key.dpad rect { fill: color-mix(in srgb, var(--fg) 28%, transparent); }
+.hint-key.dpad rect.on { fill: var(--fg); }
 
 /* ---------- modals ---------- */
 
@@ -936,7 +1120,9 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
    icons, tall 2:3 grids, wide ~3:1 banners) and auto-fill packs as many
    per row as the dialog's width allows — showArtPicker measures the result
    for 2D nav. */
-.modal.art-picker { max-width: min(920px, 100%); }
+/* Near full-window, so more options show at once and each is larger. */
+.modal.art-picker { max-width: min(1400px, 100%); }
+.modal.art-picker .art-grid { max-height: none; }
 
 .art-grid {
   display: grid;
@@ -944,13 +1130,15 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
   align-content: start;
   max-height: min(62vh, 640px);
   overflow-y: auto;
-  margin: 14px -6px 0;
-  padding: 6px;
+  /* Enough padding for a focused option (scaled 1.04 plus its 4px ring)
+     to fit inside the scroll box instead of being clipped at the edges. */
+  margin: 8px -16px 0;
+  padding: 16px;
 }
 
-.art-grid-icon { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-.art-grid-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
-.art-grid-banner { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.art-grid-icon { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.art-grid-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.art-grid-banner { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 
 .art-option {
   display: flex;
@@ -983,7 +1171,7 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 }
 
 .art-option.kbd-focus .art-option-media {
-  transform: scale(1.04);
+  transform: scale(1.03);
   box-shadow: var(--focus-ring);
 }
 
@@ -1027,7 +1215,7 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
 .art-grid-icon .art-more { aspect-ratio: 1; }
 .art-grid-grid .art-more { aspect-ratio: 2 / 3; }
 .art-grid-banner .art-more { aspect-ratio: 1920 / 620; }
-.art-more.kbd-focus { transform: scale(1.04); box-shadow: var(--focus-ring); }
+.art-more.kbd-focus { transform: scale(1.03); box-shadow: var(--focus-ring); }
 .art-more.loading { opacity: 0.6; }
 .art-more-icon svg { width: 26px; height: 26px; }
 
@@ -1089,4 +1277,388 @@ body { zoom: calc(var(--ui-size-zoom) * var(--font-scale) * var(--screen-zoom));
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Tiles live on the bottom screen now, which is half the window tall, so
+   they're sized off the height too. */
+.ds-bottom .tile { --tile-size: clamp(76px, min(11vw, 15vh), 136px); }
+.ds-bottom .tile-grid { grid-template-columns: repeat(auto-fill, clamp(76px, min(11vw, 15vh), 136px)); }
+
+/* Settings entries as coloured app icons: a glossy gradient badge in the
+   entry's own colour with a white symbol. */
+.tile-art.app-icon {
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, #fff 26%, transparent), transparent 52%),
+    linear-gradient(150deg, color-mix(in srgb, var(--app-c) 82%, #fff), color-mix(in srgb, var(--app-c) 78%, #000));
+  color: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--app-c) 60%, #000),
+    inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent),
+    0 10px 22px -12px color-mix(in srgb, var(--app-c) 70%, #000);
+  opacity: 0.82;
+}
+
+.tile-art.app-icon .tile-icon svg {
+  width: 46cqw;
+  height: 46cqw;
+  stroke-width: 1.7;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3));
+}
+
+.tile.kbd-focus .tile-art.app-icon {
+  opacity: 1;
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, #fff 32%, transparent), transparent 52%),
+    linear-gradient(150deg, color-mix(in srgb, var(--app-c) 70%, #fff), color-mix(in srgb, var(--app-c) 85%, #000));
+  box-shadow: var(--focus-ring), 0 14px 30px -10px color-mix(in srgb, var(--app-c) 75%, transparent);
+}
+
+/* =====================================================================
+   Retro 3D layout (Settings → Menu Layout). One full-window screen in a
+   dark, foggy space with floating translucent cubes and a glowing list.
+   Always dark — the fog and glow are the look — but tinted by the Menu
+   Color. Everything else (screens, rows, modals) is shared with the
+   handheld layout; only the frame and the home screen change.
+   ===================================================================== */
+
+html[data-layout="retro"] body {
+  --bg: #04060c;
+  --tile: #101826;
+  --tile-overlay: #182234;
+  --fg: #f2f6ff;
+  --dim-fg: #8793a8;
+  --tile-fg: #f2f6ff;
+  --surface: color-mix(in srgb, #1a2438 62%, transparent);
+  --surface-hi: color-mix(in srgb, #24314a 80%, var(--accent) 20%);
+  --line: rgba(255,255,255,0.10);
+  --line-strong: rgba(255,255,255,0.24);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--glow) 70%, #fff);
+  --lift: 0 0 26px -2px color-mix(in srgb, var(--glow) 60%, transparent);
+  --retro-glow: color-mix(in srgb, var(--glow) 75%, #fff);
+}
+
+/* --- background: fog, a perspective floor and floating cubes --- */
+
+html[data-layout="retro"] .bg {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 108%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 15% 0%, color-mix(in srgb, var(--glow) 16%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 90% 30%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    #02030a;
+}
+
+.retro-field { display: none; }
+html[data-layout="retro"] .retro-field {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* --- frame: one full-window screen, no shell, bezels or hinge --- */
+
+html[data-layout="retro"] #app {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+html[data-layout="retro"] .ds-hinge,
+html[data-layout="retro"] .backdrop { display: none; }
+
+html[data-layout="retro"] .ds-screen {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+html[data-layout="retro"] .ds-screen::after,
+html[data-layout="retro"] .ds-bottom::before { display: none; }
+
+html[data-layout="retro"] .ds-top { flex: 0 0 auto; }
+html[data-layout="retro"] .ds-bottom { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+html[data-layout="retro"] .header {
+  height: clamp(48px, 8vh, 68px);
+  padding: 0 var(--gutter);
+  background: linear-gradient(to bottom, rgba(0,0,0,0.55), transparent);
+  border-bottom: none;
+  backdrop-filter: none;
+}
+html[data-platform="darwin"][data-layout="retro"] .header {
+  height: calc(clamp(48px, 8vh, 68px) + 22px);
+  padding-top: 22px;
+}
+
+html[data-layout="retro"] .screen-head { flex: 0 0 auto; padding-top: clamp(4px, 2vh, 20px); }
+html[data-layout="retro"] .screen-title,
+html[data-layout="retro"] .hero-title {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--glow) 55%, transparent), 0 2px 0 rgba(0,0,0,0.5);
+}
+
+html[data-layout="retro"] .footer-hints {
+  left: 0; right: 0; bottom: 0;
+  border-radius: 0;
+  background: linear-gradient(to top, rgba(0,0,0,0.75), transparent);
+}
+
+html[data-layout="retro"] #app.screen-enter > .ds-top,
+html[data-layout="retro"] #app.screen-enter > .ds-bottom { animation: fade-in 0.4s ease both; }
+
+/* --- retro home: glowing list on the left, spinning showcase cube --- */
+
+.retro-home {
+  flex-direction: row !important;
+  align-items: stretch;
+  gap: clamp(16px, 4vw, 64px);
+  padding: 0 var(--gutter) var(--footer-h);
+}
+
+.retro-list-outer {
+  flex: 0 1 min(440px, 46%);
+  padding: clamp(12px, 6vh, 64px) 12px calc(var(--footer-h) + 24px);
+  /* Fades the list out at both ends as it scrolls. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 86%, transparent 100%);
+  scroll-padding: 30% 0;
+}
+
+.retro-list { display: flex; flex-direction: column; gap: 4px; }
+
+.retro-item {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 14px !important;
+  padding: 8px 14px;
+  border-radius: 10px;
+  opacity: 0.55;
+  transform-origin: left center;
+  transition: opacity 0.2s ease, transform 0.25s var(--ease), background 0.25s ease;
+}
+
+.retro-item .game-art {
+  width: clamp(30px, 5vh, 42px);
+  flex: 0 0 auto;
+  border-radius: 8px;
+  opacity: 1;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.retro-item .game-art .letter { font-size: 52cqw; }
+
+.retro-item .game-card-label {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  text-align: left;
+  font-size: clamp(15px, 2.4vh, 20px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--fg);
+  -webkit-line-clamp: 1;
+}
+
+.retro-item.kbd-focus {
+  opacity: 1;
+  transform: scale(1.06);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--glow) 22%, transparent), transparent 85%);
+}
+.retro-item.kbd-focus .game-art { transform: none; box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 70%, transparent); }
+.retro-item.kbd-focus .game-card-label {
+  color: #fff;
+  text-shadow: 0 0 12px var(--retro-glow), 0 0 2px #fff;
+}
+.retro-home.zone-play .retro-item.kbd-focus { transform: none; }
+.retro-home.zone-play .retro-item.kbd-focus .game-art { box-shadow: 0 0 0 2px var(--line-strong); }
+
+.retro-showcase {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: clamp(14px, 4vh, 40px) !important;
+  padding: 0 0 calc(var(--footer-h) * 0.5) !important;
+  text-align: center;
+}
+
+.retro-showcase .hero-info { align-items: center; max-width: 100%; }
+.retro-showcase .hero-meta { align-self: center; }
+.retro-showcase .hero-title { font-size: clamp(22px, min(5vh, 3.6vw), 46px); }
+
+.showcase-cube-stage {
+  --cube: clamp(90px, 26vh, 220px);
+  width: var(--cube);
+  height: var(--cube);
+  perspective: 800px;
+  flex: 0 0 auto;
+}
+
+.showcase-cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: showcase-spin 14s linear infinite;
+}
+
+.showcase-cube .face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0b1220;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--retro-glow) 60%, transparent), 0 0 30px color-mix(in srgb, var(--glow) 35%, transparent);
+  backface-visibility: hidden;
+}
+
+.showcase-cube .face .game-art {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  opacity: 1;
+  box-shadow: none;
+}
+
+.showcase-cube .f { transform: translateZ(calc(var(--cube) / 2)); }
+.showcase-cube .b { transform: rotateY(180deg) translateZ(calc(var(--cube) / 2)); }
+.showcase-cube .l { transform: rotateY(-90deg) translateZ(calc(var(--cube) / 2)); }
+.showcase-cube .r { transform: rotateY(90deg) translateZ(calc(var(--cube) / 2)); }
+.showcase-cube .t { transform: rotateX(90deg) translateZ(calc(var(--cube) / 2)); }
+.showcase-cube .d { transform: rotateX(-90deg) translateZ(calc(var(--cube) / 2)); }
+
+@keyframes showcase-spin {
+  from { transform: rotateX(-18deg) rotateY(0); }
+  to { transform: rotateX(-18deg) rotateY(360deg); }
+}
+
+/* The showcase's content sits in a layer so the old game can slide out
+   (absolutely, over the same box) while the new one slides in. */
+.retro-showcase { position: relative; }
+.showcase-layer {
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 auto;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  max-width: 100%;
+}
+
+.showcase-layer.showcase-out {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  pointer-events: none;
+}
+
+/* Switching games with no direction: the cube drops in with a quick turn. */
+.retro-showcase.hero-swap:not(.swap-up):not(.swap-down) .showcase-cube-stage { animation: showcase-in 0.5s var(--ease) both; }
+
+/* Moving up the list: everything travels down (old exits bottom, new
+   enters from top). Moving down: everything travels up. */
+.retro-showcase.swap-down > .showcase-layer:not(.showcase-out) { animation: showcase-enter-top 0.6s var(--ease) both; }
+.retro-showcase.swap-down > .showcase-out { animation: showcase-exit-bottom 0.6s var(--ease) both; }
+.retro-showcase.swap-up > .showcase-layer:not(.showcase-out) { animation: showcase-enter-bottom 0.6s var(--ease) both; }
+.retro-showcase.swap-up > .showcase-out { animation: showcase-exit-top 0.6s var(--ease) both; }
+
+@keyframes showcase-enter-top { from { opacity: 0; transform: translateY(-90%); } to { opacity: 1; transform: none; } }
+@keyframes showcase-enter-bottom { from { opacity: 0; transform: translateY(90%); } to { opacity: 1; transform: none; } }
+@keyframes showcase-exit-bottom { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(90%); } }
+@keyframes showcase-exit-top { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-90%); } }
+@keyframes showcase-in {
+  from { opacity: 0; transform: translateY(-16px) scale(0.85) rotateZ(-8deg); }
+  to { opacity: 1; transform: none; }
+}
+
+html[data-layout="retro"] .play-btn {
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+@media (max-height: 560px) {
+  .showcase-cube-stage { --cube: clamp(70px, 22vh, 110px); }
+}
+
+/* Menu Layout screen: preview tiles. */
+.layout-option .tile-art { background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 45%, var(--tile)), var(--tile)); }
+.layout-option .tile-icon svg { width: 46cqw; height: 46cqw; stroke-width: 1.5; }
+.layout-retro .tile-art { background: radial-gradient(circle at 50% 110%, color-mix(in srgb, var(--accent) 60%, transparent), #04060c 75%); color: var(--retro-glow, #cfe3ff); }
+
+/* The cube's perspective reaches past its box; keep the title clear of it. */
+.retro-showcase .showcase-cube-stage { margin: calc(var(--cube) * 0.12) 0; }
+
+/* ---------- reordering games (home screen) ---------- */
+
+
+/* Move mode: the picked-up game lifts and gently wobbles; the rest dim. */
+.home.zone-move .game-card:not(.moving) { opacity: 0.55; }
+.game-card.moving { position: relative; z-index: 3; }
+.game-card.moving .game-art {
+  opacity: 1;
+  transform: scale(1.12) translateY(-4px);
+  box-shadow: 0 0 0 3px var(--accent), 0 18px 34px -10px rgba(0,0,0,0.7);
+  animation: move-wobble 0.9s ease-in-out infinite;
+}
+.retro-item.moving { transform: translateX(14px) scale(1.04); }
+.retro-item.moving .game-art { transform: none; animation: none; }
+.retro-item.moving .game-card-label { color: var(--fg); }
+
+@keyframes move-wobble {
+  0%, 100% { rotate: -2deg; }
+  50% { rotate: 2deg; }
+}
+
+/* Drag and drop with the mouse. */
+.game-card.dragging { opacity: 0.35; }
+.game-card.drop-target .game-art { box-shadow: 0 0 0 3px var(--accent); }
+.retro-item.drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* ---------- Retro 3D: light mode ---------- */
+
+html[data-layout="retro"][data-mode="light"] body {
+  --bg: #eef2f8;
+  --tile: #ffffff;
+  --tile-overlay: #e4e9f2;
+  --fg: #131a28;
+  --dim-fg: #5b6780;
+  --tile-fg: #131a28;
+  --surface: rgba(255,255,255,0.62);
+  --surface-hi: color-mix(in srgb, #ffffff 80%, var(--accent) 20%);
+  --line: rgba(15,25,45,0.10);
+  --line-strong: rgba(15,25,45,0.24);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--accent) 80%, #000);
+  --lift: 0 10px 26px -10px color-mix(in srgb, var(--accent) 55%, transparent);
+  --retro-glow: color-mix(in srgb, var(--accent) 80%, #000);
+}
+
+html[data-layout="retro"][data-mode="light"] .bg {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 108%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 15% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 90% 30%, color-mix(in srgb, var(--glow) 18%, transparent), transparent 70%),
+    linear-gradient(to bottom, #f6f8fc, #e3e9f3);
+}
+
+html[data-layout="retro"][data-mode="light"] .header { background: linear-gradient(to bottom, rgba(255,255,255,0.7), transparent); }
+html[data-layout="retro"][data-mode="light"] .footer-hints { background: linear-gradient(to top, rgba(255,255,255,0.8), transparent); }
+
+html[data-layout="retro"][data-mode="light"] .screen-title,
+html[data-layout="retro"][data-mode="light"] .hero-title {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+html[data-layout="retro"][data-mode="light"] .retro-item.kbd-focus {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent 85%);
+}
+html[data-layout="retro"][data-mode="light"] .retro-item.kbd-focus .game-card-label {
+  color: var(--fg);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+html[data-layout="retro"][data-mode="light"] .retro-item .game-card-label { color: var(--fg); }
+html[data-layout="retro"][data-mode="light"] .showcase-cube .face {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent), 0 10px 30px -6px color-mix(in srgb, var(--accent) 35%, transparent);
 }

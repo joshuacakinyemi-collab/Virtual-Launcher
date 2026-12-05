@@ -30,8 +30,7 @@
     "files": [
       "main.js",
       "preload.js",
-      "renderer/**/*",
-      "assets/**/*"
+      "renderer/**/*"
     ],
     "mac": {
       "target": [
